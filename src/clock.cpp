@@ -6,6 +6,7 @@
 #include "settings.h"
 
 static volatile bool ntpSynced;  // set from the lwIP task
+static bool dhcpNtp;             // slot 0 holds a server announced by DHCP
 static bool haveNtp, haveSync, rtcPending;
 static uint32_t ntpAt, syncAt;   // millis() of the last NTP answer / NTP or HTTP sync
 static const char *syncSource = "";
@@ -31,12 +32,58 @@ void clockBegin()
 		settimeofday(&tv, nullptr);
 	}
 	sntp_set_time_sync_notification_cb(onNtpSync);
+	sntp_setoperatingmode(SNTP_OPMODE_POLL);
+	sntp_servermode_dhcp(NTP_FROM_DHCP);  // before the first DHCP lease
+	clockOffline();
+}
+
+// lwIP's SNTP has three slots. A DHCP lease (and every renewal) that announces a
+// server puts it in slot 0 by address and empties slots 1 and 2. sntp keeps the
+// name pointers; netcfg and the constants are static, so that's safe.
+static bool dhcpInSlot0()
+{
+	const ip_addr_t *a = sntp_getserver(0);
+	return !sntp_getservername(0) && a && !ip_addr_isany(a);
+}
+
+static void setNames()
+{
+	if (dhcpNtp) {
+		sntp_setservername(1, netcfg.ntp);
+		sntp_setservername(2, NTP_FALLBACK_1);
+	} else {
+		sntp_setservername(0, netcfg.ntp);
+		sntp_setservername(1, NTP_FALLBACK_1);
+		sntp_setservername(2, NTP_FALLBACK_2);
+	}
 }
 
 void clockConfigure()
 {
-	// sntp keeps the pointer, and netcfg is static, so this is safe.
-	configTzTime(netcfg.tz, netcfg.ntp, NTP_FALLBACK_1, NTP_FALLBACK_2);
+	setenv("TZ", netcfg.tz, 1);
+	tzset();
+	if (sntp_enabled()) sntp_stop();
+	dhcpNtp = dhcpInSlot0();
+	setNames();
+	if (dhcpNtp) {
+		char ip[16];
+		clockDhcpNtp(ip, sizeof(ip));
+		Serial.printf("ntp: DHCP announced %s\n", ip);
+	}
+	sntp_init();
+}
+
+void clockOffline()
+{
+	dhcpNtp = false;
+	setNames();
+}
+
+bool clockDhcpNtp(char *buf, size_t size)
+{
+	if (!dhcpNtp) return false;
+	ipaddr_ntoa_r(sntp_getserver(0), buf, size);
+	return true;
 }
 
 void clockOffer(time_t utc, uint32_t atMs)
@@ -73,6 +120,11 @@ static void applyOffer(time_t utc, uint32_t atMs)
 
 void clockLoop()
 {
+	// A lease (renewal) announced a server and cleared slots 1 and 2: put the names back.
+	if (!sntp_getservername(1)) {
+		dhcpNtp = dhcpInSlot0();
+		setNames();
+	}
 	if (ntpSynced) {
 		ntpSynced = false;
 		haveNtp = true;

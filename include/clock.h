@@ -5,7 +5,9 @@
 #include <time.h>
 
 void clockBegin();                       // system time from the DS1302, if it has one
-void clockConfigure();                   // apply netcfg.tz / netcfg.ntp, (re)start NTP
+void clockConfigure();                   // apply netcfg.tz / netcfg.ntp, (re)start NTP; call on WiFi connect
+void clockOffline();                     // call on WiFi disconnect: forget the DHCP NTP server
+bool clockDhcpNtp(char *buf, size_t size);  // the NTP server DHCP announced, if any
 void clockLoop();                        // call often: hands new time to the DS1302
 bool clockNow(struct tm &local);         // false while the time is unknown
 void clockSetLocal(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute);

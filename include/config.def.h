@@ -97,6 +97,9 @@ static const time_t MIN_VALID_TIME = 1735689600;  // 2025-01-01: anything earlie
 static const char *const DEFAULT_TZ = "<-03>3";  // POSIX TZ, here UTC-3 without DST
 static const char *const DEFAULT_NTP = "pool.ntp.org";
 // Also asked, after the server from the settings page. NTP asks every 3 hours.
+// With NTP_FROM_DHCP, a server the network announces over DHCP (often the only one a
+// school lets through) is asked first, then the settings page one and NTP_FALLBACK_1.
+static const bool NTP_FROM_DHCP = true;
 static const char *const NTP_FALLBACK_1 = "time.google.com";
 static const char *const NTP_FALLBACK_2 = "time.cloudflare.com";
 // Some networks block NTP but not HTTP. If NTP hasn't answered for NTP_STALE_S, the

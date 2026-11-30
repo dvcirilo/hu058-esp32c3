@@ -160,6 +160,8 @@ static String ntpText()
 		uint32_t ntp = clockNtpAge();
 		t += ntp == UINT32_MAX ? " (NTP never answered)" : " (NTP " + ageText(ntp) + ")";
 	}
+	char ip[16];
+	if (clockDhcpNtp(ip, sizeof(ip))) t += ", DHCP NTP server " + String(ip);
 	return t;
 }
 
@@ -556,6 +558,7 @@ void netLoop()
 	}
 	if (!up && wasUp) {
 		downSince = millis();
+		clockOffline();
 		Serial.println("wifi: disconnected");
 	}
 	wasUp = up;

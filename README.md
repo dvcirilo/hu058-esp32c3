@@ -165,7 +165,7 @@ The page has everything in the menu (except setting the time by hand), plus:
 | Setting | |
 |---|---|
 | Time zone | A preset, or any POSIX TZ string (e.g. `<-03>3`, `CET-1CEST,M3.5.0,M10.5.0/3`) |
-| NTP server | Default `pool.ntp.org`; `time.google.com` and `time.cloudflare.com` are also asked |
+| NTP server | Default `pool.ntp.org`; `time.google.com` and `time.cloudflare.com` are also asked, and a server the network announces over DHCP comes first |
 | WiFi network, password | |
 | AP password | Locks the setup AP (8–63 characters). Empty by default, so the first setup works. |
 | ThingSpeak write API key | Empty turns uploads off |
@@ -180,8 +180,8 @@ on it:
 - The web server and the captive DNS are bound to the AP address (192.168.4.1) and only
   run while the setup AP is open. On the network the clock joins it listens on no port.
 - No mDNS or other announcements. The DHCP hostname is the ESP32's default.
-- The only traffic it starts is NTP (UDP 123 to the configured server and two
-  fallbacks), DNS lookups, the ThingSpeak upload (HTTP to `api.thingspeak.com`) if a key
+- The only traffic it starts is NTP (UDP 123 to the configured server, two fallbacks,
+  and the server the network announces over DHCP, if any), DNS lookups, the ThingSpeak upload (HTTP to `api.thingspeak.com`) if a key
   is set, and, only while NTP isn't answering, an HTTP HEAD request to
   `api.thingspeak.com` for the time.
 - The setup AP only opens on a button press, or by itself when no network is saved.
@@ -213,6 +213,11 @@ The ESP32's system clock keeps the time. At boot it's set from the DS1302, which
 UTC. NTP sets the system clock when WiFi connects and every 3 hours after, and every
 sync is copied to the DS1302. Time zone and daylight saving rules are applied for display
 only.
+
+If the network announces an NTP server over DHCP (option 42), the clock asks it first,
+then the server from the settings page and `time.google.com`. Networks that block outside
+NTP often run their own server and announce it this way. The settings page shows the
+announced server; `NTP_FROM_DHCP` in `config.h` turns this off.
 
 Some networks (schools, often) block NTP but let HTTP through. If NTP hasn't answered in
 4 hours, or since boot, the clock takes the time from the `Date` header of HTTP responses
