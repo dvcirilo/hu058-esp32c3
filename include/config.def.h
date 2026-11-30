@@ -1,0 +1,113 @@
+// Compile-time configuration template: every tunable value in one place.
+// Copy it to config.h and edit that; git ignores config.h, so local values such as
+// AP_PASSWORD stay out of the repository.
+// Wiring is in pins.h.
+#pragma once
+#include <Arduino.h>
+#include "panel.h"
+#include "settings.h"
+
+// ---- factory defaults (user settings, changed from the menu or the web page) ----
+static const Settings DEFAULTS = {
+	2,        // dP 2: time / temperature / humidity
+	0,        // colour: red (index into PALETTE)
+	0,        // brightness: auto
+	0,        // 24H
+	0,        // MM-DD
+	0,        // °C
+	0,        // chime off
+	0,        // no temperature offset
+	0, 7, 0,  // alarm off, 07:00
+	8, 22,    // chime window 08 to 22
+	0,        // no drift correction
+	{},       // no min/max records
+};
+
+// ---- display ----
+// Colours, per channel 0 off, 1 half, 2 full.
+static const Color PALETTE[] = {
+	{2, 0, 0}, {0, 2, 0}, {0, 0, 2}, {2, 2, 0}, {0, 2, 2}, {2, 0, 2},  // red green blue yellow cyan magenta
+	{2, 2, 2}, {2, 1, 0}, {1, 0, 2}, {2, 0, 1}, {1, 2, 0}, {0, 1, 2},  // white orange purple pink lime azure
+};
+static const uint8_t NUM_COLORS = sizeof(PALETTE) / sizeof(PALETTE[0]);
+
+// Driver current step (0..15 = 2.5..40.4mA) for brightness 1..5 (index 0 = auto).
+static const uint8_t FIXED_STEP[6] = {0, 1, 3, 6, 9, 12};
+
+// Screens shown by each dP setting, after the time.
+enum Screen : uint8_t { S_TEMP, S_HUM, S_DATE };
+static const uint8_t SCREENS[6][3] = {
+	{},                       // dP 0: time
+	{S_TEMP},                 // dP 1: time, temperature
+	{S_TEMP, S_HUM},          // dP 2: time, temperature, humidity
+	{S_DATE},                 // dP 3: time, date
+	{S_TEMP, S_DATE},         // dP 4: time, temperature, date
+	{S_TEMP, S_HUM, S_DATE},  // dP 5: time, temperature, humidity, date
+};
+static const uint8_t NUM_SCREENS[6] = {0, 1, 2, 1, 2, 3};
+
+static const uint8_t TIME_S = 10;            // time screen in the cycle
+static const uint8_t SCREEN_S = 2;           // each other screen in the cycle
+static const uint16_t FLASH_MS = 500;        // menu field / ringing time: on and off half-period
+static const uint16_t FLASH_HOLD_MS = 500;   // edited field stays lit this long after a change
+static const uint16_t MESSAGE_MS = 1500;     // brightness / reset message
+static const uint16_t VIEW_MS = 1500;        // each min/max viewer screen
+static const uint8_t DRAW_MS = 50;           // display redraw interval
+// The colon blinks with the seconds: on for even seconds, off for odd ones.
+
+// ---- buttons ----
+static const uint16_t HOLD_MS = 500;         // hold the top button this long to start repeating
+static const uint16_t REPEAT_MS = 120;       // then repeat this often
+static const uint16_t VIEW_HOLD_MS = 2000;   // hold top this long to open the min/max viewer
+static const uint16_t CLEAR_HOLD_MS = 2000;  // hold bottom this long: clear records (viewer) / setup AP (normal)
+static const uint16_t MENU_TIMEOUT = 15000;  // menu closes after this long without a press
+
+// ---- buzzer ----
+static const uint16_t BUZZER_HZ = 2000;
+static const uint16_t POWERUP_BEEP_MS = 100;
+static const uint16_t CHIME_MS = 120;        // hourly beep
+static const uint16_t ALARM_BEEP_MS = 100;   // alarm: beeps this long,
+static const uint8_t ALARM_BEEPS = 4;        // this many, ALARM_BEEP_MS apart,
+static const uint16_t ALARM_CYCLE_MS = 1400; // then quiet until the cycle repeats
+static const uint32_t ALARM_TIMEOUT = 60000; // alarm stops by itself
+
+// ---- auto-brightness (light.cpp) ----
+static const float LDR_PULLUP_OHM = 47000;   // R1, now to 3V3 (see README)
+static const float LDR_SUPPLY_MV = 3300;
+static const float LDR_BRIGHT_OHM = 850;     // LDR resistance for full brightness (strong light)
+static const float LDR_DARK_OHM = 435000;    // LDR resistance for minimum brightness (dark room)
+static const float LIGHT_GAMMA = 2.0;        // more steps at the dim end
+static const float STEP_MIN = 0, STEP_MAX = 13;  // driver current steps, 2.5mA .. 35.4mA
+static const float LIGHT_RISE = 0.06;        // smoothing per sample when brighter, ~1.5s
+static const float LIGHT_FALL = 0.016;       // smoothing per sample when darker, ~6s
+static const float LIGHT_HYST = 0.6;         // steps
+
+// ---- sampling ----
+static const uint16_t LIGHT_MS = 100;        // LDR sample / auto-brightness update
+static const uint16_t CLOCK_MS = 100;        // system clock poll
+static const uint8_t SENSOR_S = 10;          // AHT30 / BMP280 period (the AHT self-heats if faster)
+static const uint8_t SENSOR_MISSES = 6;      // failed reads in a row before temp and humidity are hidden
+
+// ---- clock ----
+static const uint8_t DRIFT_HOUR = 3, DRIFT_MINUTE = 30, DRIFT_SECOND = 30;  // daily, at 03:30:30
+static const uint32_t NTP_FRESH_S = 86400;   // no drift correction if NTP answered this recently
+static const time_t MIN_VALID_TIME = 1735689600;  // 2025-01-01: anything earlier is "not set"
+
+// ---- network ----
+static const char *const DEFAULT_TZ = "<-03>3";  // POSIX TZ, here UTC-3 without DST
+static const char *const DEFAULT_NTP = "pool.ntp.org";
+static const uint16_t DEFAULT_TS_MINUTES = 5;
+static const char *const AP_PREFIX = "HU-058-";  // setup AP name, plus 4 hex digits of the MAC
+static const char *const AP_PASSWORD = "";       // default AP password: empty = open, else 8-63 characters
+static const uint32_t AP_IDLE_MS = 600000;       // setup AP closes after 10 min without a page load
+static const uint32_t AP_LINGER_MS = 60000;      // and 1 min after it got the clock online
+static const uint32_t WIFI_RETRY_MS = 30000;     // restart the connection if down this long
+// Many C3 Super Minis have a poor antenna match and connect better at lower power.
+static const int8_t WIFI_TX_QDBM = 34;           // quarter dBm: 34 = 8.5dBm, 78 = 19.5dBm (max)
+
+// ---- ThingSpeak ----
+static const char *const TS_URL = "http://api.thingspeak.com/update";
+static const uint16_t TS_TIMEOUT_MS = 8000;
+
+// ---- serial ----
+static const uint32_t SERIAL_BAUD = 115200;

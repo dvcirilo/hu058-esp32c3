@@ -1,0 +1,23 @@
+// AiP33628 panel driver for the HU-058 display.
+// Based on misterblack1's panel-test (reference/HU-058_ESPHome), with the font
+// from 3ATIVE's component (reference/HU-058-WiFi-Clock).
+#pragma once
+#include <Arduino.h>
+
+// Per-channel level: 0 off, 1 half, 2 full.
+struct Color {
+	uint8_t r, g, b;
+};
+
+// Segment index within a block: 0..6 = A..G, then the annunciators.
+enum { SEG_ANNUN = 7, SEG_ANNUN2 = 8 };
+
+// Blocks: 0 hour tens (AM), 1 hour ones (colon), 2 minute tens (dash),
+// 3 minute ones (degree).
+void panelBegin();
+void panelClear();
+void panelSet(uint8_t block, uint8_t seg, Color c);
+void panelDigit(uint8_t block, char ch, Color c);
+void panelColon(Color c);
+void panelShow();                        // hand the new content to the scan
+void panelBrightness(uint8_t step);      // 0..15, 2.5mA..40.4mA per segment
