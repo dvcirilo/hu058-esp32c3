@@ -48,10 +48,25 @@ static void readClimate()
 static void printStatus(const struct tm &t)
 {
 	int16_t tx = climate.tempX10, rx = climate.rhX10;
-	Serial.printf("%04d-%02d-%02d %02d:%02d:%02d  T %s%d.%dC  RH %d.%d%%  ", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday,
-		t.tm_hour, t.tm_min, t.tm_sec, tx < 0 ? "-" : "", abs(tx) / 10, abs(tx) % 10, rx / 10, rx % 10);
+	Serial.printf("%04d-%02d-%02d %02d:%02d:%02d  ", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
+	if (climate.aht)
+		Serial.printf("T %s%d.%dC  RH %d.%d%%  ", tx < 0 ? "-" : "", abs(tx) / 10, abs(tx) % 10, rx / 10, rx % 10);
+	else
+		Serial.print("T --  RH --  ");
 	if (climate.bmp) Serial.printf("P %.1fhPa  ", climate.pascal / 100.0f);
 	lightDebug();
+}
+
+// Lists what answers on the bus: AHT20/30 at 0x38, BMP280 at 0x76 or 0x77.
+static void scanI2c()
+{
+	Serial.print("i2c:");
+	uint8_t found = 0;
+	for (uint8_t a = 0x08; a < 0x78; a++) {
+		Wire.beginTransmission(a);
+		if (Wire.endTransmission() == 0) Serial.printf(" 0x%02X", a), found++;
+	}
+	Serial.println(found ? "" : " nothing answers (check power, SDA/SCL)");
 }
 
 void setup()
@@ -66,6 +81,7 @@ void setup()
 	Wire.begin(PIN_SDA, PIN_SCL);
 	Wire.setTimeOut(25);  // a stuck bus can't hang the clock
 	delay(100);           // AHT30 power-up
+	scanI2c();
 	bool ahtOk = aht30Begin();
 	Serial.println(ahtOk ? "aht30: ok" : "aht30: not found");
 	if (!ahtOk) ahtMisses = SENSOR_MISSES;
