@@ -211,11 +211,22 @@ label span{flex:0 0 9.5rem}input,select{flex:1;min-width:0;font:inherit;padding:
 button{font:inherit;padding:.5rem 1.4rem}table{border-collapse:collapse;width:100%}td{padding:.2rem 0}
 td:first-child{width:9.5rem;color:#555}.note{color:#666;font-size:.85rem;margin:.2rem 0}
 .msg{background:#dfd;border:1px solid #9c9;padding:.5rem;border-radius:6px}
+button.small{padding:.3rem .9rem}.net{display:block;width:100%;text-align:left;margin:.25rem 0;padding:.4rem .6rem}
 @media(prefers-color-scheme:dark){body{background:#181818;color:#ddd}fieldset{background:#232323;border-color:#444}
 td:first-child,.note{color:#999}input,select{background:#2c2c2c;color:#ddd;border:1px solid #555}.msg{background:#243824;border-color:#476}}
 </style>)";
 
 static const char SCRIPT[] = R"(<script>
+function nets(wait,tries){fetch('/scan.json'+(wait&&!tries?'?start=1':'')).then(r=>r.json()).then(j=>{
+const d=document.getElementById('nets');d.textContent='';
+if(j.running){d.textContent='Looking...';setTimeout(()=>nets(1,1),1000);return}
+j.nets.sort((a,b)=>b[1]-a[1]);
+if(!j.nets.length&&wait)d.textContent='No networks found, try again.';
+for(const n of j.nets){const b=document.createElement('button');b.type='button';b.className='net';
+b.textContent=n[0]+'  ('+n[1]+' dBm'+(n[2]?', open':'')+')';
+b.onclick=()=>{document.querySelector('[name=ssid]').value=n[0];document.querySelector('[name=pass]').focus()};d.appendChild(b)}
+}).catch(()=>{if(wait&&tries<20)setTimeout(()=>nets(1,tries+1),1500)})}
+document.getElementById('scan').onclick=()=>nets(1,0);nets(0,0);
 setInterval(()=>fetch('/status.json').then(r=>r.json()).then(j=>{for(const k in j){const e=document.getElementById(k);if(e)e.innerHTML=j[k]}}).catch(()=>{}),5000);
 </script>)";
 
@@ -342,16 +353,12 @@ static void handleRoot()
 	h += "</fieldset>";
 
 	h += "<fieldset><legend>WiFi</legend>";
-	row(h, "Network"); h += "<input name=ssid list=nets maxlength=32 value=\"" + esc(netcfg.ssid) + "\"></label>";
-	h += "<datalist id=nets>";
-	int n = WiFi.scanComplete();
-	for (int i = 0; i < n; i++) h += "<option value=\"" + esc(WiFi.SSID(i).c_str()) + "\">";
-	h += "</datalist>";
+	row(h, "Network"); h += "<input name=ssid maxlength=32 value=\"" + esc(netcfg.ssid) + "\"></label>";
+	h += "<p><button type=button id=scan class=small>Look for networks</button></p><div id=nets class=note></div>";
 	row(h, "Password");
 	h += "<input type=password name=pass maxlength=64 placeholder=\"" +
 	     String(netcfg.ssid[0] ? "unchanged" : "") + "\"></label>";
-	h += "<p class=note>Leave the password empty to keep it, unless you change the network. "
-	     "<a href=\"/?scan=1\">Look for networks</a></p>";
+	h += "<p class=note>Leave the password empty to keep it, unless you change the network.</p>";
 	h += "</fieldset>";
 
 	h += "<fieldset><legend>Setup access point</legend>";
@@ -383,10 +390,6 @@ static void handleRoot()
 	h += SCRIPT;
 	h += "</body></html>";
 
-	if (server.hasArg("scan") && WiFi.scanComplete() != WIFI_SCAN_RUNNING) {
-		WiFi.scanDelete();
-		WiFi.scanNetworks(true);
-	}
 	server.send(200, "text/html", h);
 }
 
@@ -462,6 +465,35 @@ static void handleStatus()
 	server.send(200, "application/json", j);
 }
 
+// Networks seen by the last scan, strongest first, one entry per name: [[ssid, dBm, open], ...].
+// ?start=1 starts a new scan; the page polls until "running" is false.
+static void handleScan()
+{
+	if (!fromAp()) return;
+	portalActivity = millis();
+	int n = WiFi.scanComplete();
+	if (server.hasArg("start") && n != WIFI_SCAN_RUNNING) {
+		WiFi.scanDelete();
+		n = WiFi.scanNetworks(true);
+	}
+	String j = String("{\"running\":") + (n == WIFI_SCAN_RUNNING ? "true" : "false") + ",\"nets\":[";
+	bool first = true;
+	for (int i = 0; i < n; i++) {
+		String ssid = WiFi.SSID(i);
+		if (!ssid.length()) continue;  // hidden
+		bool best = true;  // keep the strongest of each name
+		for (int k = 0; k < n && best; k++)
+			if (k != i && WiFi.SSID(k) == ssid && (WiFi.RSSI(k) > WiFi.RSSI(i) || (WiFi.RSSI(k) == WiFi.RSSI(i) && k < i)))
+				best = false;
+		if (!best) continue;
+		if (!first) j += ',';
+		first = false;
+		j += "[" + jsonStr(ssid) + "," + String(WiFi.RSSI(i)) + "," + (WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "1" : "0") + "]";
+	}
+	j += "]}";
+	server.send(200, "application/json", j);
+}
+
 // Phones probe a known URL to detect a captive portal: send every foreign host to the page.
 static void handleNotFound()
 {
@@ -488,6 +520,7 @@ void netBegin()
 	server.on("/save", HTTP_POST, handleSave);
 	server.on("/clear", HTTP_POST, handleClear);
 	server.on("/status.json", HTTP_GET, handleStatus);
+	server.on("/scan.json", HTTP_GET, handleScan);
 	server.onNotFound(handleNotFound);
 
 	clockConfigure();
