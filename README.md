@@ -2,7 +2,7 @@
 
 Firmware for the HU-058 RGB LED clock kit with an ESP32-C3 Super Mini in place of the
 original 8051 microcontroller. It does everything the
-[Arduino Pro Mini version](../hu058-pro-mini) does, with the same buttons and menu, and
+[Arduino Pro Mini version](https://github.com/dvcirilo/hu058-pro-mini) does, with the same buttons and menu, and
 adds WiFi:
 
 - a setup access point with a captive portal and a settings page, reachable only through
@@ -266,8 +266,6 @@ the router.
   `panel-test`.
 - [3ATIVE/HU-058-WiFi-Clock](https://github.com/3ative/HU-058-WiFi-Clock): the
   seven-segment font, and the ESP32-C3 Super Mini wiring.
-
-Both are in `../hu058-pro-mini/reference/`, along with the kit's manual.
 
 ## License
 

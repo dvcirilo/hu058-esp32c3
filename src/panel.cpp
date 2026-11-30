@@ -3,7 +3,7 @@
 #include <soc/gpio_reg.h>
 #include <string.h>
 
-// COM pairs in scan order (reference/HU-058_ESPHome/docs/display-map.md).
+// COM pairs in scan order (https://github.com/misterblack1/HU-058_ESPHome/blob/main/docs/display-map.md).
 // DRAM_ATTR: the scan interrupt also runs while the flash cache is off (NVS writes).
 static DRAM_ATTR const uint8_t COM_SEQ[4] = {0x30, 0x0C, 0x03, 0xC0};
 
@@ -25,7 +25,7 @@ static const uint8_t SEGMAP[9][2] = {
 	{0, 1},                                                  // lower colon dot
 };
 
-// The current field is bit reversed on the wire (reference/HU-058_ESPHome/docs/aip33628-protocol.md).
+// The current field is bit reversed on the wire (https://github.com/misterblack1/HU-058_ESPHome/blob/main/docs/aip33628-protocol.md).
 static const uint8_t REV4[16] = {0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15};
 
 static Color level[2][4][6];                 // [driver][COM pair][LED 1..5]

@@ -1,6 +1,7 @@
 // AiP33628 panel driver for the HU-058 display.
-// Based on misterblack1's panel-test (reference/HU-058_ESPHome), with the font
-// from 3ATIVE's component (reference/HU-058-WiFi-Clock).
+// Based on misterblack1's panel-test, with the font from 3ATIVE's component:
+//   https://github.com/misterblack1/HU-058_ESPHome
+//   https://github.com/3ative/HU-058-WiFi-Clock
 #pragma once
 #include <Arduino.h>
 
