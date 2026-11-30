@@ -5,6 +5,7 @@
 #include "clock.h"
 #include "config.h"
 #include "settings.h"
+#include "webtime.h"
 
 struct Upload {
 	char key[sizeof(NetConfig::tsKey)];
@@ -41,6 +42,8 @@ static void uploadTask(void *)
 		HTTPClient http;
 		http.setTimeout(TS_TIMEOUT_MS);
 		http.setConnectTimeout(TS_TIMEOUT_MS);
+		static const char *keys[] = {"Date"};
+		http.collectHeaders(keys, 1);
 		char msg[64];
 		struct tm now;
 		char when[8] = "";
@@ -49,6 +52,9 @@ static void uploadTask(void *)
 			snprintf(msg, sizeof(msg), "%s failed to start", when);
 		} else {
 			int code = http.GET();
+			uint32_t at = millis();
+			time_t utc;
+			if (code > 0 && webtimeParse(http.header("Date"), utc)) clockOffer(utc, at);  // used if NTP fails
 			String body = code > 0 ? http.getString() : String();
 			http.end();
 			// ThingSpeak answers 200 with the new entry number, or "0" if it refused

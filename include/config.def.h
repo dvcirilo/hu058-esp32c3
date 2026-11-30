@@ -90,12 +90,24 @@ static const uint8_t SENSOR_MISSES = 6;      // failed reads in a row before tem
 
 // ---- clock ----
 static const uint8_t DRIFT_HOUR = 3, DRIFT_MINUTE = 30, DRIFT_SECOND = 30;  // daily, at 03:30:30
-static const uint32_t NTP_FRESH_S = 86400;   // no drift correction if NTP answered this recently
+static const uint32_t SYNC_FRESH_S = 86400;  // no drift correction if NTP or HTTP set the time this recently
 static const time_t MIN_VALID_TIME = 1735689600;  // 2025-01-01: anything earlier is "not set"
 
 // ---- network ----
 static const char *const DEFAULT_TZ = "<-03>3";  // POSIX TZ, here UTC-3 without DST
 static const char *const DEFAULT_NTP = "pool.ntp.org";
+// Also asked, after the server from the settings page. NTP asks every 3 hours.
+static const char *const NTP_FALLBACK_1 = "time.google.com";
+static const char *const NTP_FALLBACK_2 = "time.cloudflare.com";
+// Some networks block NTP but not HTTP. If NTP hasn't answered for NTP_STALE_S, the
+// clock takes the time from the Date header of the ThingSpeak responses, or, without
+// uploads, from a HEAD request to HTTP_TIME_URL. Good to about a second.
+static const uint32_t NTP_STALE_S = 4 * 3600;
+static const uint32_t SYNC_PERIOD_S = 3 * 3600;      // HEAD request at most this often once it works
+static const char *const HTTP_TIME_URL = "http://api.thingspeak.com/";
+static const uint32_t HTTP_TIME_WAIT_MS = 30000;     // after WiFi connects, before the first request
+static const uint32_t HTTP_TIME_RETRY_MS = 300000;   // after a failed request
+static const uint16_t HTTP_TIME_TIMEOUT_MS = 8000;
 static const uint16_t DEFAULT_TS_MINUTES = 5;
 static const char *const AP_PREFIX = "HU-058-";  // setup AP name, plus 4 hex digits of the MAC
 static const char *const AP_PASSWORD = "";       // default AP password: empty = open, else 8-63 characters

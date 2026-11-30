@@ -7,7 +7,7 @@ adds WiFi:
 
 - a setup access point with a captive portal and a settings page, reachable only through
   that access point: nothing listens on the network the clock joins
-- time from NTP, with time zone and daylight saving
+- time from NTP, or from HTTP on networks that block NTP, with time zone and daylight saving
 - temperature, humidity and (with a BMP280) pressure uploaded to ThingSpeak
 
 ## Features
@@ -19,8 +19,8 @@ adds WiFi:
 - Temperature offset (humidity is corrected along with it)
 - Alarm (every day or Monday to Friday) and hourly chime with a quiet-hours window
 - Minimum and maximum temperature and humidity, with the date and time of each
-- NTP time sync; the DS1302 and its battery keep the time through power cuts
-- Daily drift correction, used only while NTP is out of reach
+- NTP time sync, with an HTTP fallback; the DS1302 and its battery keep the time through power cuts
+- Daily drift correction, used only while neither NTP nor HTTP gives the time
 - Settings page (setup AP only) for everything in the menu, plus WiFi, time zone and ThingSpeak
 - ThingSpeak uploads: temperature, humidity, sea-level pressure, BMP280 temperature
 - Settings and records kept in flash
@@ -125,7 +125,7 @@ the last item, or after 15s without a press. The field being edited flashes.
 | `2026`, `11-28`, `14:05` | Year, month, day, hour, minute (local time) |
 | `d 00` / `d-05` | Drift correction in seconds per day, applied at 03:30:30 |
 
-Setting the time by hand works without WiFi. Once NTP answers, it takes over.
+Setting the time by hand works without WiFi. Once NTP (or HTTP) gives the time, it takes over.
 
 ### Screens
 
@@ -165,7 +165,7 @@ The page has everything in the menu (except setting the time by hand), plus:
 | Setting | |
 |---|---|
 | Time zone | A preset, or any POSIX TZ string (e.g. `<-03>3`, `CET-1CEST,M3.5.0,M10.5.0/3`) |
-| NTP server | Default `pool.ntp.org` |
+| NTP server | Default `pool.ntp.org`; `time.google.com` and `time.cloudflare.com` are also asked |
 | WiFi network, password | |
 | AP password | Locks the setup AP (8–63 characters). Empty by default, so the first setup works. |
 | ThingSpeak write API key | Empty turns uploads off |
@@ -180,8 +180,10 @@ on it:
 - The web server and the captive DNS are bound to the AP address (192.168.4.1) and only
   run while the setup AP is open. On the network the clock joins it listens on no port.
 - No mDNS or other announcements. The DHCP hostname is the ESP32's default.
-- The only traffic it starts is NTP (UDP 123 to the configured server), DNS lookups, and
-  the ThingSpeak upload (HTTP to `api.thingspeak.com`) if a key is set.
+- The only traffic it starts is NTP (UDP 123 to the configured server and two
+  fallbacks), DNS lookups, the ThingSpeak upload (HTTP to `api.thingspeak.com`) if a key
+  is set, and, only while NTP isn't answering, an HTTP HEAD request to
+  `api.thingspeak.com` for the time.
 - The setup AP only opens on a button press, or by itself when no network is saved.
 
 Anyone who can press the button can open the AP. Set an AP password so they still can't
@@ -208,11 +210,19 @@ one update every 15s, so any period of 1 minute or more is fine.
 ## Time keeping
 
 The ESP32's system clock keeps the time. At boot it's set from the DS1302, which holds
-UTC. NTP sets the system clock about once an hour while WiFi is up, and every sync is
-copied to the DS1302. Time zone and daylight saving rules are applied for display only.
+UTC. NTP sets the system clock when WiFi connects and every 3 hours after, and every
+sync is copied to the DS1302. Time zone and daylight saving rules are applied for display
+only.
 
-The drift setting nudges the clock once a day while NTP hasn't answered in the last 24
-hours. Note that between power cuts the ESP32's crystal keeps the time, not the
+Some networks (schools, often) block NTP but let HTTP through. If NTP hasn't answered in
+4 hours, or since boot, the clock takes the time from the `Date` header of HTTP responses
+instead: the ThingSpeak uploads carry one, and without uploads it sends a HEAD request to
+`api.thingspeak.com` 30s after connecting, then every 3 hours (every 5 minutes while it
+fails). That's good to about a second. The settings page shows which source set the time
+last.
+
+The drift setting nudges the clock once a day while neither NTP nor HTTP has set the
+time in the last 24 hours. Note that between power cuts the ESP32's crystal keeps the time, not the
 DS1302's, so a drift value tuned on the Pro Mini may need adjusting.
 
 A DS1302 last set by the Pro Mini holds local time, so the first boot shows it shifted
@@ -223,7 +233,7 @@ by the UTC offset until NTP answers (or the time is set from the menu).
 - AHT30 not answering for a minute: temperature and humidity drop out of the display
   cycle. The sensor keeps being polled and comes back when reconnected. The BMP280 is
   handled the same way.
-- No time from the DS1302 and none from NTP yet: the display shows `rtc` and the alarm,
+- No time from the DS1302 and none from NTP or HTTP yet: the display shows `rtc` and the alarm,
   chime and records wait. The clock works without a DS1302 when it has WiFi.
 - WiFi down: the clock carries on offline and reconnects by itself.
 - A network that needs a browser login (captive portal) or WPA2-Enterprise (802.1X) is
@@ -243,8 +253,8 @@ pio device monitor                         # serial output, 115200 baud
 If uploading fails, hold BOOT, tap RESET, release BOOT, and try again.
 
 The serial output shows the date, time, raw sensor values and light level every second,
-the min/max records at boot and whenever they change, and WiFi, NTP and ThingSpeak
-events.
+the min/max records at boot and whenever they change, and WiFi, NTP, HTTP time and
+ThingSpeak events.
 
 Libraries (fetched by PlatformIO): Makuna Rtc, OneButton. WiFi, the web server, HTTP
 and NVS come with the ESP32 Arduino core.

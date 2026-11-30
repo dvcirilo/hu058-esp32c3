@@ -6,8 +6,15 @@
 #include "settings.h"
 
 static volatile bool ntpSynced;  // set from the lwIP task
-static bool haveNtp, rtcPending;
-static uint32_t ntpAt;           // millis() of the last NTP answer
+static bool haveNtp, haveSync, rtcPending;
+static uint32_t ntpAt, syncAt;   // millis() of the last NTP answer / NTP or HTTP sync
+static const char *syncSource = "";
+
+// An HTTP Date handed over from another task.
+static portMUX_TYPE offerMux = portMUX_INITIALIZER_UNLOCKED;
+static bool offered;
+static time_t offerUtc;
+static uint32_t offerAt;
 
 static void onNtpSync(struct timeval *)
 {
@@ -29,7 +36,39 @@ void clockBegin()
 void clockConfigure()
 {
 	// sntp keeps the pointer, and netcfg is static, so this is safe.
-	configTzTime(netcfg.tz, netcfg.ntp);
+	configTzTime(netcfg.tz, netcfg.ntp, NTP_FALLBACK_1, NTP_FALLBACK_2);
+}
+
+void clockOffer(time_t utc, uint32_t atMs)
+{
+	portENTER_CRITICAL(&offerMux);
+	offered = true;
+	offerUtc = utc;
+	offerAt = atMs;
+	portEXIT_CRITICAL(&offerMux);
+}
+
+// Used only while NTP is failing. The Date header is whole seconds, so assume the
+// middle of the second, and leave the clock alone if it's already within a second.
+static void applyOffer(time_t utc, uint32_t atMs)
+{
+	if (utc < MIN_VALID_TIME || clockNtpAge() <= NTP_STALE_S) return;
+	int64_t ms = (int64_t)utc * 1000 + 500 + (millis() - atMs);
+	struct timeval tv;
+	gettimeofday(&tv, nullptr);
+	int64_t diff = ms - ((int64_t)tv.tv_sec * 1000 + tv.tv_usec / 1000);
+	if (diff <= -1000 || diff >= 1000) {
+		tv.tv_sec = ms / 1000;
+		tv.tv_usec = ms % 1000 * 1000;
+		settimeofday(&tv, nullptr);
+		rtcPending = true;
+		Serial.printf("http time: set, %+lld ms\n", diff);
+	} else {
+		Serial.printf("http time: ok, %+lld ms\n", diff);
+	}
+	haveSync = true;
+	syncAt = millis();
+	syncSource = "HTTP";
 }
 
 void clockLoop()
@@ -38,9 +77,24 @@ void clockLoop()
 		ntpSynced = false;
 		haveNtp = true;
 		ntpAt = millis();
+		haveSync = true;
+		syncAt = ntpAt;
+		syncSource = "NTP";
 		rtcPending = true;
 		Serial.println("ntp: synced");
 	}
+	bool got = false;
+	time_t utc;
+	uint32_t at;
+	portENTER_CRITICAL(&offerMux);
+	if (offered) {
+		got = true;
+		offered = false;
+		utc = offerUtc;
+		at = offerAt;
+	}
+	portEXIT_CRITICAL(&offerMux);
+	if (got) applyOffer(utc, at);
 	// The DS1302 has whole seconds only: write just after a second starts.
 	if (rtcPending) {
 		struct timeval tv;
@@ -88,7 +142,17 @@ uint32_t clockNtpAge()
 	return haveNtp ? (millis() - ntpAt) / 1000 : UINT32_MAX;
 }
 
-bool clockNtpFresh()
+uint32_t clockSyncAge()
 {
-	return clockNtpAge() < NTP_FRESH_S;
+	return haveSync ? (millis() - syncAt) / 1000 : UINT32_MAX;
+}
+
+bool clockSyncFresh()
+{
+	return clockSyncAge() < SYNC_FRESH_S;
+}
+
+const char *clockSyncSource()
+{
+	return syncSource;
 }

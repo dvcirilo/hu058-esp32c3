@@ -469,12 +469,12 @@ static bool inChimeWindow(uint8_t h)
 }
 
 // Once a day at DRIFT_HOUR:MINUTE:SECOND, nudge the clock by the drift setting,
-// unless NTP has been keeping it right. Remembering the day stops a negative
+// unless NTP or HTTP has been keeping it right. Remembering the day stops a negative
 // correction from passing that time again.
 static void checkDrift()
 {
 	static uint8_t lastDay;
-	if (!settings.drift || now.Day() == lastDay || clockNtpFresh()) return;
+	if (!settings.drift || now.Day() == lastDay || clockSyncFresh()) return;
 	if (now.Hour() == DRIFT_HOUR && now.Minute() == DRIFT_MINUTE && now.Second() == DRIFT_SECOND) {
 		lastDay = now.Day();
 		clockAdjust(settings.drift);

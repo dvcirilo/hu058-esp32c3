@@ -14,6 +14,7 @@
 #include "settings.h"
 #include "thingspeak.h"
 #include "ui.h"
+#include "webtime.h"
 
 Climate climate;
 static uint8_t ahtMisses;  // failed reads in a row
@@ -73,6 +74,7 @@ void setup()
 	startClimate();
 	uiBegin();
 	tsBegin();
+	webtimeBegin();
 	netBegin();
 }
 
@@ -87,6 +89,7 @@ void loop()
 	delay(10);
 	netLoop();
 	clockLoop();
+	webtimeLoop();
 
 	if (millis() - lastLight >= LIGHT_MS) {
 		lastLight += LIGHT_MS;

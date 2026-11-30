@@ -146,11 +146,21 @@ static String wifiText()
 	return netcfg.ssid[0] ? "connecting to " + esc(netcfg.ssid) : "not configured";
 }
 
+static String ageText(uint32_t age)
+{
+	return age < 120 ? String(age) + " s ago" : String(age / 60) + " min ago";
+}
+
 static String ntpText()
 {
-	uint32_t age = clockNtpAge();
+	uint32_t age = clockSyncAge();
 	if (age == UINT32_MAX) return "no answer yet";
-	return age < 120 ? String(age) + " s ago" : String(age / 60) + " min ago";
+	String t = String(clockSyncSource()) + ", " + ageText(age);
+	if (strcmp(clockSyncSource(), "NTP")) {
+		uint32_t ntp = clockNtpAge();
+		t += ntp == UINT32_MAX ? " (NTP never answered)" : " (NTP " + ageText(ntp) + ")";
+	}
+	return t;
 }
 
 static String tsText()
@@ -276,7 +286,7 @@ static void handleRoot()
 	h += "<tr><td>Humidity</td><td id=rh>" + rhText() + "</td></tr>";
 	h += "<tr><td>Pressure</td><td id=pres>" + presText() + "</td></tr>";
 	h += "<tr><td>WiFi</td><td id=wifi>" + wifiText() + "</td></tr>";
-	h += "<tr><td>NTP</td><td id=ntp>" + ntpText() + "</td></tr>";
+	h += "<tr><td>Time sync</td><td id=ntp>" + ntpText() + "</td></tr>";
 	h += "<tr><td>ThingSpeak</td><td id=ts>" + tsText() + "</td></tr>";
 	h += "</table></fieldset>";
 
