@@ -359,7 +359,7 @@ static void menuInc()
 	switch (item) {
 	case I_DP: wrapInc(s.displayMode, 0, 5); break;
 	case I_COLOR: wrapInc(s.color, 0, NUM_COLORS - 1); break;
-	case I_BRIGHT: wrapInc(s.brightness, 0, 5); break;
+	case I_BRIGHT: wrapInc(s.brightness, 0, NUM_LEVELS); break;
 	case I_1224: s.hour12 = !s.hour12; break;
 	case I_DATEFMT: s.dayFirst = !s.dayFirst; break;
 	case I_ALARM: wrapInc(s.alarmMode, 0, 2); break;
@@ -436,10 +436,10 @@ static void onDown()
 		return;
 	}
 	// First click shows the current setting, further clicks while it's shown cycle it.
-	static const char *const NAMES[6] = {"br A", "br 1", "br 2", "br 3", "br 4", "br 5"};
+	static const char *const NAMES[10] = {"br A", "br 1", "br 2", "br 3", "br 4", "br 5", "br 6", "br 7", "br 8", "br 9"};
 	bool showing = (int32_t)(messageUntil - millis()) > 0 && message == NAMES[settings.brightness];
 	if (showing) {
-		wrapInc(settings.brightness, 0, 5);
+		wrapInc(settings.brightness, 0, NUM_LEVELS);
 		settingsSave();
 	}
 	uiShowMessage(NAMES[settings.brightness]);

@@ -37,6 +37,7 @@ void settingsReset()
 void settingsLoad()
 {
 	if (loadBlob("s", SETTINGS_VERSION, &settings, sizeof(settings))) {
+		if (settings.brightness > NUM_LEVELS) settings.brightness = NUM_LEVELS;  // fewer levels than when saved
 		saved = settings;
 		Serial.println("settings: loaded");
 	} else {

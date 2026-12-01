@@ -310,13 +310,13 @@ static void handleRoot()
 		"time, temp., date", "time, temp., humidity, date"};
 	static const char *const COLORS[12] = {"red", "green", "blue", "yellow", "cyan", "magenta", "white",
 		"orange", "purple", "pink", "lime", "azure"};
-	static const char *const BR[6] = {"auto", "1", "2", "3", "4", "5"};
+	static const char *const BR[10] = {"auto", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
 	static const char *const H12[2] = {"24 hour", "12 hour"};
 	static const char *const DF[2] = {"MM-DD", "DD-MM"};
 	static const char *const UNIT[2] = {"&deg;C", "&deg;F"};
 	row(h, "Screens"); addSelect(h, "dp", DP, 6, s.displayMode); h += "</label>";
 	row(h, "Colour"); addSelect(h, "color", COLORS, 12, s.color); h += "</label>";
-	row(h, "Brightness"); addSelect(h, "br", BR, 6, s.brightness); h += "</label>";
+	row(h, "Brightness"); addSelect(h, "br", BR, NUM_LEVELS + 1, s.brightness); h += "</label>";
 	row(h, "Time format"); addSelect(h, "h12", H12, 2, s.hour12); h += "</label>";
 	row(h, "Date order"); addSelect(h, "df", DF, 2, s.dayFirst); h += "</label>";
 	row(h, "Unit"); addSelect(h, "unit", UNIT, 2, s.fahrenheit); h += "</label>";
@@ -400,7 +400,7 @@ static void handleSave()
 	Settings &s = settings;
 	s.displayMode = argInt("dp", 0, 5, s.displayMode);
 	s.color = argInt("color", 0, NUM_COLORS - 1, s.color);
-	s.brightness = argInt("br", 0, 5, s.brightness);
+	s.brightness = argInt("br", 0, NUM_LEVELS, s.brightness);
 	s.hour12 = argInt("h12", 0, 1, s.hour12);
 	s.dayFirst = argInt("df", 0, 1, s.dayFirst);
 	s.fahrenheit = argInt("unit", 0, 1, s.fahrenheit);

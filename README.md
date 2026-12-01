@@ -13,7 +13,7 @@ adds WiFi:
 ## Features
 
 - Time, temperature, humidity and date in a configurable display cycle
-- Auto-brightness from the board's light sensor, fading smoothly as the room changes, or 5 fixed levels
+- Auto-brightness from the board's light sensor, fading smoothly as the room changes, or 9 fixed levels
 - Colour balance with 15 levels per channel, so white looks white
 - One display colour out of 12
 - 12/24h, MM-DD or DD-MM, °C or °F
@@ -98,7 +98,7 @@ of the case.
 
 | Where | Bottom button | Top button |
 |---|---|---|
-| Normal display | open the menu | first press shows the brightness, next presses cycle Auto → 1 → … → 5 |
+| Normal display | open the menu | first press shows the brightness, next presses cycle Auto → 1 → … → 9 |
 | Normal display, hold 2s | open / close the setup AP (`APon` / `AP--`) | min/max viewer |
 | Menu | save, next item | +1 (hold to repeat) |
 | Min/max viewer | exit; hold 2s to clear the records | next screen |
@@ -114,7 +114,7 @@ the last item, or after 15s without a press. The field being edited flashes.
 |---|---|
 | `dP 2` | Screens in the cycle (see below) |
 | `C  1` | Colour, shown in the colour itself |
-| `br A` | Brightness: A (auto) or 1–5 |
+| `br A` | Brightness: A (auto) or 1–9 |
 | `24H` / `12H` | Time format. In 12H mode the AM mark lights before noon. |
 | `12-31` / `31-12` | Date order, MM-DD or DD-MM |
 | `°C` / `°F` | Temperature unit |
