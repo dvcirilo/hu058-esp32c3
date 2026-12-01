@@ -31,6 +31,12 @@ static const Color PALETTE[] = {
 };
 static const uint8_t NUM_COLORS = sizeof(PALETTE) / sizeof(PALETTE[0]);
 
+// Colour balance: how long each channel is lit, in sevenths of its time slot, at
+// "full" and "half". Green and blue LEDs look much brighter than red at the same
+// current, so they're turned down. Raise or lower them until white looks white.
+static const uint8_t DUTY_FULL[3] = {7, 3, 5};  // red, green, blue
+static const uint8_t DUTY_HALF[3] = {3, 1, 2};
+
 // Driver current step (0..15 = 2.5..40.4mA) for brightness 1..5 (index 0 = auto).
 static const uint8_t FIXED_STEP[6] = {0, 1, 3, 6, 9, 12};
 

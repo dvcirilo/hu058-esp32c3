@@ -264,7 +264,7 @@ ThingSpeak events.
 Libraries (fetched by PlatformIO): Makuna Rtc, OneButton. WiFi, the web server, HTTP
 and NVS come with the ESP32 Arduino core.
 
-All tunable values (factory defaults, colours, brightness levels, timings, buzzer,
+All tunable values (factory defaults, colours and their balance, brightness levels, timings, buzzer,
 auto-brightness curve, network defaults, WiFi transmit power) are in `include/config.h`;
 the wiring is in `include/pins.h`. `config.h` is not in git, so local values such as a
 default AP password stay private: before the first build, copy the template

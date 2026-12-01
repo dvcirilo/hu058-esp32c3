@@ -5,7 +5,7 @@
 #pragma once
 #include <Arduino.h>
 
-// Per-channel level: 0 off, 1 half, 2 full.
+// Per-channel level: 0 off, 1 half, 2 full (the duty for each is in config.h).
 struct Color {
 	uint8_t r, g, b;
 };

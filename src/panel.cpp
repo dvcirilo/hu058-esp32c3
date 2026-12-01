@@ -1,4 +1,5 @@
 #include "panel.h"
+#include "config.h"
 #include "pins.h"
 #include <soc/gpio_reg.h>
 #include <string.h>
@@ -29,7 +30,7 @@ static const uint8_t SEGMAP[9][2] = {
 static const uint8_t REV4[16] = {0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15};
 
 static Color level[2][4][6];                 // [driver][COM pair][LED 1..5]
-static DRAM_ATTR volatile uint16_t ss[2][4][2];  // [driver][COM pair][sub-frame]
+static DRAM_ATTR volatile uint16_t ss[2][4][3];  // [driver][COM pair][bit plane]
 static DRAM_ATTR volatile uint8_t currentWire = 0xD;
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 static hw_timer_t *timer;
@@ -65,14 +66,22 @@ static void IRAM_ATTR sendFrames(uint32_t f0, uint32_t f1)
 	PORT_CLR(M_CLKS);
 }
 
-// 8 ticks per cycle, two sub-frames per COM pair: 8 x 300us = 2.4ms, 417Hz.
+// Each COM pair gets 7 ticks of 86us, split into bit planes of 4, 2 and 1 ticks, so a
+// channel can be lit for 0..7 sevenths of its slot. 28 ticks = 2.4ms per cycle, 415Hz.
+// A frame is only sent when a plane starts; the other ticks return at once.
+static const uint32_t TICK_US = 86;
 static void IRAM_ATTR scanTick()
 {
 	static DRAM_ATTR uint8_t tick = 0;
-	uint8_t ci = tick >> 1, sub = tick & 1;
-	tick = (tick + 1) & 7;
+	uint8_t ci = tick / 7, slot = tick % 7;
+	tick = tick == 27 ? 0 : tick + 1;
+	uint8_t plane;
+	if (slot == 0) plane = 2;       // ticks 0..3, weight 4
+	else if (slot == 4) plane = 1;  // ticks 4..5, weight 2
+	else if (slot == 6) plane = 0;  // tick 6, weight 1
+	else return;
 	uint32_t hdr = ((uint32_t)COM_SEQ[ci] << 16) | ((uint32_t)currentWire << 24);
-	sendFrames(hdr | ss[0][ci][sub], hdr | ss[1][ci][sub]);
+	sendFrames(hdr | ss[0][ci][plane], hdr | ss[1][ci][plane]);
 }
 
 void panelBegin()
@@ -88,7 +97,7 @@ void panelBegin()
 	timer = timerBegin(0, 80, true);  // 80MHz APB / 80 = 1us ticks
 	// IRAM interrupt: the scan keeps going while flash writes turn the cache off.
 	timerAttachInterruptFlag(timer, scanTick, false, ESP_INTR_FLAG_IRAM);
-	timerAlarmWrite(timer, 300, true);
+	timerAlarmWrite(timer, TICK_US, true);
 	timerAlarmEnable(timer);
 }
 
@@ -180,26 +189,26 @@ void panelColon(Color c)
 	panelSet(1, SEG_ANNUN2, c);
 }
 
-// Collapse levels into two sub-frames per COM pair: half-level channels are lit
-// in the first one only, full-level channels in both.
+// Turn each channel's level (off, half, full) into a duty out of 7 (DUTY_HALF /
+// DUTY_FULL, which balance the colours) and spread it over the three bit planes.
 void panelShow()
 {
-	uint16_t next[2][4][2];
+	uint16_t next[2][4][3];
 	for (uint8_t d = 0; d < 2; d++) {
 		for (uint8_t ci = 0; ci < 4; ci++) {
-			uint16_t first = 0, second = 0;
+			uint16_t planes[3] = {};
 			for (uint8_t led = 1; led <= 5; led++) {
 				const Color &c = level[d][ci][led];
 				uint8_t base = 3 * led - 2;  // SEG blue, green, red
 				const uint8_t lv[3] = {c.b, c.g, c.r};
 				for (uint8_t ch = 0; ch < 3; ch++) {
-					uint16_t bit = 1u << (base + ch);
-					if (lv[ch]) first |= bit;
-					if (lv[ch] >= 2) second |= bit;
+					uint8_t rgb = 2 - ch;  // DUTY_* are red, green, blue
+					uint8_t duty = lv[ch] >= 2 ? DUTY_FULL[rgb] : lv[ch] ? DUTY_HALF[rgb] : 0;
+					for (uint8_t p = 0; p < 3; p++)
+						if (duty & (1 << p)) planes[p] |= 1u << (base + ch);
 				}
 			}
-			next[d][ci][0] = first;
-			next[d][ci][1] = second;
+			memcpy(next[d][ci], planes, sizeof(planes));
 		}
 	}
 	portENTER_CRITICAL(&mux);
