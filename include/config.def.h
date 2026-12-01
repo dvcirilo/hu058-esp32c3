@@ -31,14 +31,15 @@ static const Color PALETTE[] = {
 };
 static const uint8_t NUM_COLORS = sizeof(PALETTE) / sizeof(PALETTE[0]);
 
-// Colour balance: how long each channel is lit, in sevenths of its time slot, at
+// Colour balance: how long each channel is lit, in fifteenths of its lit time, at
 // "full" and "half". Green and blue LEDs look much brighter than red at the same
 // current, so they're turned down. Raise or lower them until white looks white.
-static const uint8_t DUTY_FULL[3] = {7, 3, 5};  // red, green, blue
-static const uint8_t DUTY_HALF[3] = {3, 1, 2};
+static const uint8_t DUTY_FULL[3] = {15, 6, 6};  // red, green, blue
+static const uint8_t DUTY_HALF[3] = {7, 3, 3};
 
-// Driver current step (0..15 = 2.5..40.4mA) for brightness 1..5 (index 0 = auto).
-static const uint8_t FIXED_STEP[6] = {0, 1, 3, 6, 9, 12};
+// Brightness 1..5 (index 0 = auto), as the average current of a lit channel while its
+// digit is scanned, PANEL_MIN_MA (1.0) .. PANEL_MAX_MA (39.3).
+static const float FIXED_MA[6] = {0, 5.1, 10.1, 17.7, 25.3, 32.8};
 
 // Screens shown by each dP setting, after the time.
 enum Screen : uint8_t { S_TEMP, S_HUM, S_DATE };
@@ -82,14 +83,13 @@ static const float LDR_PULLUP_OHM = 47000;   // R1, now to 3V3 (see README)
 static const float LDR_SUPPLY_MV = 3300;
 static const float LDR_BRIGHT_OHM = 850;     // LDR resistance for full brightness (strong light)
 static const float LDR_DARK_OHM = 435000;    // LDR resistance for minimum brightness (dark room)
-static const float LIGHT_GAMMA = 2.0;        // more steps at the dim end
-static const float STEP_MIN = 0, STEP_MAX = 13;  // driver current steps, 2.5mA .. 35.4mA
-static const float LIGHT_RISE = 0.06;        // smoothing per sample when brighter, ~1.5s
-static const float LIGHT_FALL = 0.016;       // smoothing per sample when darker, ~6s
-static const float LIGHT_HYST = 0.6;         // steps
+static const float LIGHT_GAMMA = 2.0;        // more of the range at the dim end
+static const float AUTO_MIN_MA = 1.0, AUTO_MAX_MA = 35.4;  // see FIXED_MA
+static const float LIGHT_RISE_S = 1.5;       // fade time constant when the room gets brighter
+static const float LIGHT_FALL_S = 6.0;       // and when it gets darker
 
 // ---- sampling ----
-static const uint16_t LIGHT_MS = 100;        // LDR sample / auto-brightness update
+static const uint16_t LIGHT_MS = 20;         // LDR sample / auto-brightness update
 static const uint16_t CLOCK_MS = 100;        // system clock poll
 static const uint8_t SENSOR_S = 10;          // AHT30 / BMP280 period (the AHT self-heats if faster)
 static const uint8_t SENSOR_MISSES = 6;      // failed reads in a row before temp and humidity are hidden

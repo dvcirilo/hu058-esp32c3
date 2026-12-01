@@ -3,5 +3,5 @@
 #include <Arduino.h>
 
 void lightBegin();
-uint8_t lightUpdate();  // call every 100ms, returns the current step 0..15
+float lightUpdate();    // call every LIGHT_MS, returns the brightness in mA (see FIXED_MA)
 void lightDebug();      // print the last reading over serial

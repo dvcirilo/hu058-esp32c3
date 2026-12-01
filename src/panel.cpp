@@ -1,6 +1,7 @@
 #include "panel.h"
 #include "config.h"
 #include "pins.h"
+#include <driver/timer.h>
 #include <soc/gpio_reg.h>
 #include <string.h>
 
@@ -29,11 +30,32 @@ static const uint8_t SEGMAP[9][2] = {
 // The current field is bit reversed on the wire (https://github.com/misterblack1/HU-058_ESPHome/blob/main/docs/aip33628-protocol.md).
 static const uint8_t REV4[16] = {0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15};
 
-static Color level[2][4][6];                 // [driver][COM pair][LED 1..5]
-static DRAM_ATTR volatile uint16_t ss[2][4][3];  // [driver][COM pair][bit plane]
-static DRAM_ATTR volatile uint8_t currentWire = 0xD;
+static Color level[2][4][6];                     // [driver][COM pair][LED 1..5]
+static DRAM_ATTR volatile uint16_t ss[2][4][4];  // [driver][COM pair][bit plane]
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
-static hw_timer_t *timer;
+
+// Each COM pair gets a SLOT_US slot: four bit planes lit for 8, 4, 2 and 1 units,
+// so a channel shows 0..15 fifteenths of the lit time, then a blank part with
+// everything off. Brightness is the driver current times the lit share of the
+// slot, which the timer sets to the microsecond, so it fades without visible steps.
+// 4 x 750us = 3ms per cycle, 333Hz.
+static const uint16_t SLOT_US = 750;
+// Shortest part: a frame takes ~15us to clock out, and it has to be done before
+// the next part starts.
+static const uint16_t PART_MIN_US = 20;
+static const float LIT_MIN = 15.0f * PART_MIN_US / SLOT_US;      // 0.4: 1-unit plane >= PART_MIN_US
+static const float LIT_MAX = 1.0f - (float)PART_MIN_US / SLOT_US;  // 0.973: blank >= PART_MIN_US
+// Driver current per step, mA (step 0..15).
+static const float STEP_MA[16] = {2.5, 5.1, 7.6, 10.1, 12.6, 15.2, 17.7, 20.2,
+                                  22.7, 25.3, 27.8, 30.3, 32.8, 35.4, 37.9, 40.4};
+
+// Brightness, handed to the scan at the start of each COM slot.
+struct Timing {
+	uint16_t part[5];  // plane 3, 2, 1, 0, then blank (0 = none), microseconds
+	uint8_t current;   // on the wire (bit reversed)
+};
+static DRAM_ATTR volatile Timing next;
+static DRAM_ATTR Timing now;
 
 static const uint32_t M_CLK = 1u << PIN_DISP1_CLK, M_DATA = 1u << PIN_DISP1_DATA;
 static const uint32_t M_CLK1 = 1u << PIN_DISP2_CLK, M_DATA1 = 1u << PIN_DISP2_DATA;
@@ -66,22 +88,26 @@ static void IRAM_ATTR sendFrames(uint32_t f0, uint32_t f1)
 	PORT_CLR(M_CLKS);
 }
 
-// Each COM pair gets 7 ticks of 86us, split into bit planes of 4, 2 and 1 ticks, so a
-// channel can be lit for 0..7 sevenths of its slot. 28 ticks = 2.4ms per cycle, 415Hz.
-// A frame is only sent when a plane starts; the other ticks return at once.
-static const uint32_t TICK_US = 86;
-static void IRAM_ATTR scanTick()
+// One interrupt per part: set the length of the part that's starting, then send it.
+static bool IRAM_ATTR scanIsr(void *)
 {
-	static DRAM_ATTR uint8_t tick = 0;
-	uint8_t ci = tick / 7, slot = tick % 7;
-	tick = tick == 27 ? 0 : tick + 1;
-	uint8_t plane;
-	if (slot == 0) plane = 2;       // ticks 0..3, weight 4
-	else if (slot == 4) plane = 1;  // ticks 4..5, weight 2
-	else if (slot == 6) plane = 0;  // tick 6, weight 1
-	else return;
-	uint32_t hdr = ((uint32_t)COM_SEQ[ci] << 16) | ((uint32_t)currentWire << 24);
-	sendFrames(hdr | ss[0][ci][plane], hdr | ss[1][ci][plane]);
+	static DRAM_ATTR uint8_t ci = 0, part = 0;
+	if (part == 0) {
+		portENTER_CRITICAL_ISR(&mux);
+		memcpy(&now, (const void *)&next, sizeof(now));
+		portEXIT_CRITICAL_ISR(&mux);
+	}
+	timer_group_set_alarm_value_in_isr(TIMER_GROUP_0, TIMER_0, now.part[part]);
+	uint32_t hdr = ((uint32_t)COM_SEQ[ci] << 16) | ((uint32_t)now.current << 24);
+	if (part < 4)
+		sendFrames(hdr | ss[0][ci][3 - part], hdr | ss[1][ci][3 - part]);
+	else
+		sendFrames(hdr, hdr);  // blank
+	if (++part == 5 || (part == 4 && !now.part[4])) {
+		part = 0;
+		ci = (ci + 1) & 3;
+	}
+	return false;
 }
 
 void panelBegin()
@@ -94,11 +120,21 @@ void panelBegin()
 	delay(10);  // the drivers ignore anything in the first 200us after power-up
 	panelClear();
 	panelShow();
-	timer = timerBegin(0, 80, true);  // 80MHz APB / 80 = 1us ticks
+	panelBrightness(10);
+	memcpy(&now, (const void *)&next, sizeof(now));
+	timer_config_t cfg = {};
+	cfg.alarm_en = TIMER_ALARM_EN;
+	cfg.counter_en = TIMER_PAUSE;
+	cfg.intr_type = TIMER_INTR_LEVEL;
+	cfg.counter_dir = TIMER_COUNT_UP;
+	cfg.auto_reload = TIMER_AUTORELOAD_EN;  // each alarm restarts the count, the ISR sets the next length
+	cfg.divider = 80;                       // 80MHz APB / 80 = 1us
+	timer_init(TIMER_GROUP_0, TIMER_0, &cfg);
+	timer_set_counter_value(TIMER_GROUP_0, TIMER_0, 0);
+	timer_set_alarm_value(TIMER_GROUP_0, TIMER_0, 100);
 	// IRAM interrupt: the scan keeps going while flash writes turn the cache off.
-	timerAttachInterruptFlag(timer, scanTick, false, ESP_INTR_FLAG_IRAM);
-	timerAlarmWrite(timer, TICK_US, true);
-	timerAlarmEnable(timer);
+	timer_isr_callback_add(TIMER_GROUP_0, TIMER_0, scanIsr, nullptr, ESP_INTR_FLAG_IRAM);
+	timer_start(TIMER_GROUP_0, TIMER_0);
 }
 
 void panelClear()
@@ -189,14 +225,14 @@ void panelColon(Color c)
 	panelSet(1, SEG_ANNUN2, c);
 }
 
-// Turn each channel's level (off, half, full) into a duty out of 7 (DUTY_HALF /
-// DUTY_FULL, which balance the colours) and spread it over the three bit planes.
+// Turn each channel's level (off, half, full) into a duty out of 15 (DUTY_HALF /
+// DUTY_FULL, which balance the colours) and spread it over the four bit planes.
 void panelShow()
 {
-	uint16_t next[2][4][3];
+	uint16_t planesAll[2][4][4];
 	for (uint8_t d = 0; d < 2; d++) {
 		for (uint8_t ci = 0; ci < 4; ci++) {
-			uint16_t planes[3] = {};
+			uint16_t planes[4] = {};
 			for (uint8_t led = 1; led <= 5; led++) {
 				const Color &c = level[d][ci][led];
 				uint8_t base = 3 * led - 2;  // SEG blue, green, red
@@ -204,19 +240,36 @@ void panelShow()
 				for (uint8_t ch = 0; ch < 3; ch++) {
 					uint8_t rgb = 2 - ch;  // DUTY_* are red, green, blue
 					uint8_t duty = lv[ch] >= 2 ? DUTY_FULL[rgb] : lv[ch] ? DUTY_HALF[rgb] : 0;
-					for (uint8_t p = 0; p < 3; p++)
+					for (uint8_t p = 0; p < 4; p++)
 						if (duty & (1 << p)) planes[p] |= 1u << (base + ch);
 				}
 			}
-			memcpy(next[d][ci], planes, sizeof(planes));
+			memcpy(planesAll[d][ci], planes, sizeof(planes));
 		}
 	}
 	portENTER_CRITICAL(&mux);
-	memcpy((void *)ss, next, sizeof(next));
+	memcpy((void *)ss, planesAll, sizeof(planesAll));
 	portEXIT_CRITICAL(&mux);
 }
 
-void panelBrightness(uint8_t step)
+// The lowest current step that reaches ma with the blank part at least PART_MIN_US,
+// then the lit share that gives exactly ma. Each plane is rounded on its own, so the
+// total moves in 1us steps (0.13% of the slot).
+void panelBrightness(float ma)
 {
-	currentWire = REV4[step & 0xF];
+	ma = constrain(ma, PANEL_MIN_MA, PANEL_MAX_MA);
+	uint8_t step = 0;
+	while (step < 15 && STEP_MA[step] * LIT_MAX < ma) step++;
+	float lit = constrain(ma / STEP_MA[step], LIT_MIN, LIT_MAX) * SLOT_US;
+	Timing t;
+	uint16_t used = 0;
+	for (uint8_t p = 0; p < 4; p++) {
+		t.part[p] = (uint16_t)(lit * (8 >> p) / 15.0f + 0.5f);
+		used += t.part[p];
+	}
+	t.part[4] = SLOT_US - used;
+	t.current = REV4[step];
+	portENTER_CRITICAL(&mux);
+	memcpy((void *)&next, &t, sizeof(t));
+	portEXIT_CRITICAL(&mux);
 }

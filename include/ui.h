@@ -5,7 +5,7 @@
 
 void uiBegin();
 void uiLoop(const RtcDateTime &now, bool timeValid, bool newSecond);  // call every ~10ms
-void uiSetAutoBrightness(uint8_t step);
+void uiSetAutoBrightness(float ma);
 void uiSetClimate(int16_t tempX10, int16_t rhX10);
 void uiClearClimate();  // no recent reading: hide temperature and humidity
 void uiClearRecords();

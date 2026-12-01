@@ -21,4 +21,7 @@ void panelSet(uint8_t block, uint8_t seg, Color c);
 void panelDigit(uint8_t block, char ch, Color c);
 void panelColon(Color c);
 void panelShow();                        // hand the new content to the scan
-void panelBrightness(uint8_t step);      // 0..15, 2.5mA..40.4mA per segment
+// Brightness as the average current of a full channel while its digit is scanned:
+// the driver current (2.5..40.4mA) times the lit share of the slot (0.4..0.97).
+static const float PANEL_MIN_MA = 1.0f, PANEL_MAX_MA = 39.3f;
+void panelBrightness(float ma);

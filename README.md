@@ -13,7 +13,8 @@ adds WiFi:
 ## Features
 
 - Time, temperature, humidity and date in a configurable display cycle
-- Auto-brightness from the board's light sensor, or 5 fixed levels
+- Auto-brightness from the board's light sensor, fading smoothly as the room changes, or 5 fixed levels
+- Colour balance with 15 levels per channel, so white looks white
 - One display colour out of 12
 - 12/24h, MM-DD or DD-MM, °C or °F
 - Temperature offset (humidity is corrected along with it)

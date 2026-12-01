@@ -36,7 +36,8 @@ static const char *message;
 static bool swallow;  // ignore the buttons until both are released
 static bool ringing;
 static uint32_t ringStart;
-static uint8_t autoStep, cyclePos;
+static uint8_t cyclePos;
+static float autoMa = 10;
 static bool haveClimate;
 static int16_t tempX10, rhX10;
 static RtcDateTime now;
@@ -556,9 +557,9 @@ void uiBegin()
 	printRecords();
 }
 
-void uiSetAutoBrightness(uint8_t step)
+void uiSetAutoBrightness(float ma)
 {
-	autoStep = step;
+	autoMa = ma;
 }
 
 void uiSetClimate(int16_t t, int16_t rh)
@@ -594,7 +595,7 @@ void uiLoop(const RtcDateTime &t, bool valid, bool newSecond)
 		uint8_t next = (cyclePos + 1) % len;
 		if (next != 0 || now.Second() % 2 == 0) cyclePos = next;
 	}
-	panelBrightness(settings.brightness ? FIXED_STEP[settings.brightness] : autoStep);
+	panelBrightness(settings.brightness ? FIXED_MA[settings.brightness] : autoMa);
 
 	if (millis() - lastDraw < DRAW_MS) return;
 	lastDraw = millis();
