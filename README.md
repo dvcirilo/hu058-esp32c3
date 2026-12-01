@@ -255,7 +255,9 @@ pio run -t upload                          # flash over the Super Mini's USB-C
 pio device monitor                         # serial output, 115200 baud
 ```
 
-If uploading fails, hold BOOT, tap RESET, release BOOT, and try again.
+If uploading fails, hold BOOT, tap RESET, release BOOT, and try again. After an upload
+the board restarts through its watchdog: the default reset over USB can leave it in the
+bootloader (display dark, buzzer on) until it's replugged.
 
 The serial output shows the date, time, raw sensor values and light level every second,
 the min/max records at boot and whenever they change, and WiFi, NTP, HTTP time and
