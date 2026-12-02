@@ -9,6 +9,7 @@
 #include "config.h"
 #include "light.h"
 #include "net.h"
+#include "netdiag.h"
 #include "panel.h"
 #include "pins.h"
 #include "settings.h"
@@ -91,6 +92,7 @@ void setup()
 	uiBegin();
 	tsBegin();
 	webtimeBegin();
+	netdiagBegin();
 	netBegin();
 }
 
@@ -106,6 +108,7 @@ void loop()
 	netLoop();
 	clockLoop();
 	webtimeLoop();
+	netdiagLoop();
 
 	if (millis() - lastLight >= LIGHT_MS) {
 		lastLight += LIGHT_MS;
@@ -131,7 +134,7 @@ void loop()
 			if (t.tm_sec != lastSecond) {
 				lastSecond = t.tm_sec;
 				newSecond = true;
-				printStatus(t);
+				if ((t.tm_min * 60 + t.tm_sec) % STATUS_PRINT_S == 0) printStatus(t);
 			}
 		}
 	}

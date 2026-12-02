@@ -157,7 +157,8 @@ of each, until they're cleared. The viewer shows `t Lo` → value → date → t
 2. Join it from a phone. The settings page opens by itself (captive portal); if it
    doesn't, browse to `http://192.168.4.1/`.
 3. Pick your network, enter the password and the time zone, and save. The WiFi line in
-   the status box shows when the clock is connected.
+   the status box shows when the clock is connected. The box also shows the clock's MAC,
+   for networks that only let registered devices in.
 4. The access point closes a minute after the clock gets online, or after 10 minutes
    without a page load.
 
@@ -184,7 +185,8 @@ on it:
 - The only traffic it starts is NTP (UDP 123 to the configured server, two fallbacks,
   and the server the network announces over DHCP, if any), DNS lookups, the ThingSpeak upload (HTTP to `api.thingspeak.com`) if a key
   is set, and, only while NTP isn't answering, an HTTP HEAD request to
-  `api.thingspeak.com` for the time.
+  `api.thingspeak.com` for the time. With `NET_DIAG` on, the network check also asks
+  each NTP server and sends a HEAD request to `api.thingspeak.com` after connecting.
 - The setup AP only opens on a button press, or by itself when no network is saved.
 
 Anyone who can press the button can open the AP. Set an AP password so they still can't
@@ -220,6 +222,11 @@ then the server from the settings page and `time.google.com`. Networks that bloc
 NTP often run their own server and announce it this way. The settings page shows the
 announced server; `NTP_FROM_DHCP` in `config.h` turns this off.
 
+Some networks run their own server without announcing it: a school IoT network, for
+example, may block outside NTP but answer from the same server its other networks
+announce. Find it from a computer on one of those networks (`nmcli -f DHCP4 device show`
+lists it as `ntp_servers`) and enter its address as the NTP server on the settings page.
+
 Some networks (schools, often) block NTP but let HTTP through. If NTP hasn't answered in
 4 hours, or since boot, the clock takes the time from the `Date` header of HTTP responses
 instead: the ThingSpeak uploads carry one, and without uploads it sends a HEAD request to
@@ -241,7 +248,11 @@ by the UTC offset until NTP answers (or the time is set from the menu).
   handled the same way.
 - No time from the DS1302 and none from NTP or HTTP yet: the display shows `rtc` and the alarm,
   chime and records wait. The clock works without a DS1302 when it has WiFi.
-- WiFi down: the clock carries on offline and reconnects by itself.
+- WiFi down: the clock carries on offline and reconnects by itself. The serial output
+  gives the reason a connection fails (e.g. `201 NO_AP_FOUND` for a network out of reach
+  or on 5GHz only, `15 4WAY_HANDSHAKE_TIMEOUT` for a wrong password), and says when the
+  clock got in but DHCP hasn't given it an address, as on networks where the MAC isn't
+  registered yet.
 - A network that needs a browser login (captive portal) or WPA2-Enterprise (802.1X) is
   not supported: it needs a plain WPA2/WPA3 password or an open network.
 
@@ -260,9 +271,27 @@ If uploading fails, hold BOOT, tap RESET, release BOOT, and try again. After an 
 the board restarts through its watchdog: the default reset over USB can leave it in the
 bootloader (display dark, buzzer on) until it's replugged.
 
-The serial output shows the date, time, raw sensor values and light level every second,
-the min/max records at boot and whenever they change, and WiFi, NTP, HTTP time and
-ThingSpeak events.
+The serial output shows the date, time, raw sensor values and light level every minute
+(`STATUS_PRINT_S`), the min/max records at boot and whenever they change, and WiFi, NTP,
+HTTP time and ThingSpeak events: the MAC it connects with, why a connection fails, the
+NTP servers it asks and which one answered.
+
+To find out what a network lets through, `NET_DIAG` in `config.h` runs a network check
+10s after WiFi connects, and every 10 minutes while NTP isn't answering. It looks up and
+asks each NTP server, then opens an HTTP connection to `api.thingspeak.com`, and prints
+how far each step gets:
+
+```
+diag: IP 10.1.1.106, gateway 10.1.0.1, DNS 10.0.0.10 10.0.0.11, channel 1, -69 dBm
+diag:   NTP 10.0.0.123: answered in 19 ms, stratum 2
+diag:   time.google.com is 216.239.35.0 (DNS 43 ms)
+diag:   NTP 216.239.35.0: no answer in 5001 ms
+diag:   api.thingspeak.com is 54.225.243.156 (DNS 829 ms)
+diag:   HTTP 54.225.243.156:80: connected in 165 ms, "HTTP/1.1 200 OK" after 1320 ms
+diag: done
+```
+
+Set it to `false` once the network is known to work.
 
 Libraries (fetched by PlatformIO): Makuna Rtc, OneButton. WiFi, the web server, HTTP
 and NVS come with the ESP32 Arduino core.

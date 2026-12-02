@@ -96,6 +96,7 @@ static const uint16_t LIGHT_MS = 20;         // LDR sample / auto-brightness upd
 static const uint16_t CLOCK_MS = 100;        // system clock poll
 static const uint8_t SENSOR_S = 10;          // AHT30 / BMP280 period (the AHT self-heats if faster)
 static const uint8_t SENSOR_MISSES = 6;      // failed reads in a row before temp and humidity are hidden
+static const uint16_t STATUS_PRINT_S = 60;   // serial status line (time, sensors, LDR) every this many seconds
 
 // ---- clock ----
 static const uint8_t DRIFT_HOUR = 3, DRIFT_MINUTE = 30, DRIFT_SECOND = 30;  // daily, at 03:30:30
@@ -128,6 +129,14 @@ static const uint32_t AP_LINGER_MS = 60000;      // and 1 min after it got the c
 static const uint32_t WIFI_RETRY_MS = 30000;     // restart the connection if down this long
 // Many C3 Super Minis have a poor antenna match and connect better at lower power.
 static const int8_t WIFI_TX_QDBM = 34;           // quarter dBm: 34 = 8.5dBm, 78 = 19.5dBm (max)
+// Network check on serial: after WiFi connects, look up and ask each NTP server and
+// open an HTTP connection to NET_DIAG_HOST, printing how far each one gets. Repeats
+// while NTP isn't answering. Off once the network is known to work.
+static const bool NET_DIAG = true;
+static const char *const NET_DIAG_HOST = "api.thingspeak.com";
+static const uint32_t NET_DIAG_WAIT_MS = 10000;     // after WiFi connects
+static const uint32_t NET_DIAG_PERIOD_MS = 600000;  // repeat while NTP hasn't answered
+static const uint16_t NET_DIAG_TIMEOUT_MS = 5000;   // per step
 
 // ---- ThingSpeak ----
 static const char *const TS_URL = "http://api.thingspeak.com/update";

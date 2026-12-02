@@ -70,7 +70,25 @@ void clockConfigure()
 		clockDhcpNtp(ip, sizeof(ip));
 		Serial.printf("ntp: DHCP announced %s\n", ip);
 	}
+	Serial.print("ntp: asking");
+	char name[64];
+	for (uint8_t i = 0; i < 3; i++)
+		if (clockNtpServer(i, name, sizeof(name))) Serial.printf(" %s", name);
+	Serial.println(", in that order");
 	sntp_init();
+}
+
+bool clockNtpServer(uint8_t i, char *buf, size_t size)
+{
+	const char *name = sntp_getservername(i);
+	if (name) {
+		strlcpy(buf, name, size);
+		return true;
+	}
+	const ip_addr_t *a = sntp_getserver(i);
+	if (!a || ip_addr_isany(a)) return false;
+	ipaddr_ntoa_r(a, buf, size);
+	return true;
 }
 
 void clockOffline()
@@ -133,7 +151,12 @@ void clockLoop()
 		syncAt = ntpAt;
 		syncSource = "NTP";
 		rtcPending = true;
-		Serial.println("ntp: synced");
+		// SNTP asks one server at a time and moves on when it doesn't answer; bit 0 of
+		// a server's reachability is set when its last request was answered.
+		char name[64] = "?";
+		for (uint8_t i = 0; i < 3; i++)
+			if ((sntp_getreachability(i) & 1) && clockNtpServer(i, name, sizeof(name))) break;
+		Serial.printf("ntp: synced from %s\n", name);
 	}
 	bool got = false;
 	time_t utc;

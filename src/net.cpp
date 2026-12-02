@@ -70,7 +70,32 @@ static void startWifi()
 	if (!netcfg.ssid[0]) return;
 	WiFi.begin(netcfg.ssid, netcfg.pass);
 	downSince = millis();
-	Serial.printf("wifi: connecting to %s\n", netcfg.ssid);
+	Serial.printf("wifi: connecting to %s as %s\n", netcfg.ssid, WiFi.macAddress().c_str());
+}
+
+// Station events on serial, to tell a network that never answers from one that rejects
+// the password or the MAC, or one that lets the clock in but never hands out an address.
+static void onWifiEvent(arduino_event_id_t event, arduino_event_info_t info)
+{
+	static const char *const AUTH[] = {"open", "WEP", "WPA", "WPA2", "WPA/WPA2", "WPA2-Enterprise", "WPA3",
+		"WPA2/WPA3", "WAPI", "OWE"};
+	static uint8_t lastReason;
+	static uint32_t lastLog;
+	if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED) {
+		const auto &c = info.wifi_sta_connected;
+		const uint8_t *b = c.bssid;
+		Serial.printf("wifi: associated with %02X:%02X:%02X:%02X:%02X:%02X, channel %u, %s, %d dBm; waiting for DHCP\n",
+			b[0], b[1], b[2], b[3], b[4], b[5], c.channel,
+			c.authmode < sizeof(AUTH) / sizeof(*AUTH) ? AUTH[c.authmode] : "?", WiFi.RSSI());
+		lastReason = 0;
+	} else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+		// Auto-reconnect repeats this every few seconds: print a reason once, then every 30 s.
+		uint8_t r = info.wifi_sta_disconnected.reason;
+		if (r == lastReason && millis() - lastLog < 30000) return;
+		lastReason = r;
+		lastLog = millis();
+		Serial.printf("wifi: not connected, reason %u %s\n", r, WiFi.disconnectReasonName((wifi_err_reason_t)r));
+	}
 }
 
 // Captive DNS: every A query gets the AP address, anything else an empty answer.
@@ -299,6 +324,7 @@ static void handleRoot()
 	h += "<tr><td>Humidity</td><td id=rh>" + rhText() + "</td></tr>";
 	h += "<tr><td>Pressure</td><td id=pres>" + presText() + "</td></tr>";
 	h += "<tr><td>WiFi</td><td id=wifi>" + wifiText() + "</td></tr>";
+	h += "<tr><td>MAC</td><td>" + WiFi.macAddress() + "</td></tr>";  // station MAC, as the router sees it
 	h += "<tr><td>Time sync</td><td id=ntp>" + ntpText() + "</td></tr>";
 	h += "<tr><td>ThingSpeak</td><td id=ts>" + tsText() + "</td></tr>";
 	h += "</table></fieldset>";
@@ -515,6 +541,7 @@ void netBegin()
 	WiFi.mode(WIFI_STA);
 	WiFi.setTxPower((wifi_power_t)WIFI_TX_QDBM);
 	WiFi.setAutoReconnect(true);
+	WiFi.onEvent(onWifiEvent);
 
 	server.on("/", HTTP_GET, handleRoot);
 	server.on("/save", HTTP_POST, handleSave);
