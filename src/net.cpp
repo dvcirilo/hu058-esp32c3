@@ -403,7 +403,8 @@ static void handleRoot()
 	row(h, "Altitude (m)");
 	h += "<input type=number name=altm min=-500 max=9000 value=\"" + String(netcfg.altitude) + "\"></label>";
 	h += "<p class=note>field1 temperature &deg;C, field2 humidity %, field3 sea-level pressure hPa, "
-	     "field4 BMP280 temperature &deg;C. Averages over the period. 0 minutes turns uploads off.</p>";
+	     "field4 BMP280 temperature &deg;C, field5 WiFi signal dBm, field6 minutes since NTP answered. "
+	     "Averages over the period. 0 minutes turns uploads off.</p>";
 	h += "</fieldset>";
 
 	h += "<button>Save</button></form><p></p>";

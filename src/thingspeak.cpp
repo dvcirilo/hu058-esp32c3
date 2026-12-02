@@ -9,8 +9,9 @@
 
 struct Upload {
 	char key[sizeof(NetConfig::tsKey)];
-	bool aht, bmp;
-	float temp, rh, hpa, bmpTemp;
+	bool aht, bmp, ntp;
+	float temp, rh, hpa, bmpTemp, rssi;
+	uint32_t ntpMin;  // minutes since NTP last answered
 };
 
 static QueueHandle_t queue;
@@ -19,8 +20,8 @@ static char status[64] = "no upload yet";
 
 // Running sums since the last upload.
 static uint32_t periodStart;
-static uint16_t nAht, nBmp;
-static float sumT, sumRh, sumP, sumBt;
+static uint16_t nAht, nBmp, nRssi;
+static float sumT, sumRh, sumP, sumBt, sumRssi;
 
 static void setStatus(const char *s)
 {
@@ -37,6 +38,8 @@ static void uploadTask(void *)
 		String url = String(TS_URL) + "?api_key=" + u.key;
 		if (u.aht) url += "&field1=" + String(u.temp, 1) + "&field2=" + String(u.rh, 1);
 		if (u.bmp) url += "&field3=" + String(u.hpa, 1) + "&field4=" + String(u.bmpTemp, 1);
+		url += "&field5=" + String(u.rssi, 0);
+		if (u.ntp) url += "&field6=" + String(u.ntpMin);
 
 		WiFiClient client;
 		HTTPClient http;
@@ -92,20 +95,28 @@ void tsAddReading()
 		sumBt += climate.bmpTempX10 / 10.0f;
 		nBmp++;
 	}
+	if (WiFi.isConnected()) {
+		sumRssi += WiFi.RSSI();
+		nRssi++;
+	}
 	if (!netcfg.tsMinutes || millis() - periodStart < netcfg.tsMinutes * 60000UL) return;
 
-	if (netcfg.tsKey[0] && WiFi.isConnected() && (nAht || nBmp)) {
+	if (netcfg.tsKey[0] && WiFi.isConnected() && (nAht || nBmp) && nRssi) {
 		Upload u = {};
 		strlcpy(u.key, netcfg.tsKey, sizeof(u.key));
 		u.aht = nAht;
 		u.bmp = nBmp;
 		if (nAht) u.temp = sumT / nAht, u.rh = sumRh / nAht;
 		if (nBmp) u.hpa = sumP / nBmp, u.bmpTemp = sumBt / nBmp;
+		u.rssi = sumRssi / nRssi;
+		uint32_t age = clockNtpAge();
+		u.ntp = age != UINT32_MAX;
+		u.ntpMin = age / 60;
 		xQueueOverwrite(queue, &u);
 	}
 	periodStart = millis();
-	nAht = nBmp = 0;
-	sumT = sumRh = sumP = sumBt = 0;
+	nAht = nBmp = nRssi = 0;
+	sumT = sumRh = sumP = sumBt = sumRssi = 0;
 }
 
 void tsStatus(char *buf, size_t size)
