@@ -48,6 +48,11 @@ float lightUpdate()
 	return ma;
 }
 
+int lightMv()
+{
+	return lastMv;
+}
+
 void lightDebug()
 {
 	Serial.printf("LDR %dmV %.0fohm  %.2fmA\n", lastMv, 10000.0f * expf(logR(lastMv)), ma);

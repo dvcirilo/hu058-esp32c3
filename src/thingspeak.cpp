@@ -4,13 +4,14 @@
 #include "climate.h"
 #include "clock.h"
 #include "config.h"
+#include "light.h"
 #include "settings.h"
 #include "webtime.h"
 
 struct Upload {
 	char key[sizeof(NetConfig::tsKey)];
 	bool aht, bmp, ntp;
-	float temp, rh, hpa, bmpTemp, rssi;
+	float temp, rh, hpa, bmpTemp, rssi, ldrMv;
 	uint32_t ntpMin;  // minutes since NTP last answered
 };
 
@@ -20,8 +21,8 @@ static char status[64] = "no upload yet";
 
 // Running sums since the last upload.
 static uint32_t periodStart;
-static uint16_t nAht, nBmp, nRssi;
-static float sumT, sumRh, sumP, sumBt, sumRssi;
+static uint16_t nAht, nBmp, nRssi, nLdr;
+static float sumT, sumRh, sumP, sumBt, sumRssi, sumLdr;
 
 static void setStatus(const char *s)
 {
@@ -40,6 +41,7 @@ static void uploadTask(void *)
 		if (u.bmp) url += "&field3=" + String(u.hpa, 1) + "&field4=" + String(u.bmpTemp, 1);
 		url += "&field5=" + String(u.rssi, 0);
 		if (u.ntp) url += "&field6=" + String(u.ntpMin);
+		url += "&field7=" + String(u.ldrMv, 0);
 
 		WiFiClient client;
 		HTTPClient http;
@@ -95,6 +97,8 @@ void tsAddReading()
 		sumBt += climate.bmpTempX10 / 10.0f;
 		nBmp++;
 	}
+	sumLdr += lightMv();
+	nLdr++;
 	if (WiFi.isConnected()) {
 		sumRssi += WiFi.RSSI();
 		nRssi++;
@@ -109,14 +113,15 @@ void tsAddReading()
 		if (nAht) u.temp = sumT / nAht, u.rh = sumRh / nAht;
 		if (nBmp) u.hpa = sumP / nBmp, u.bmpTemp = sumBt / nBmp;
 		u.rssi = sumRssi / nRssi;
+		u.ldrMv = sumLdr / nLdr;
 		uint32_t age = clockNtpAge();
 		u.ntp = age != UINT32_MAX;
 		u.ntpMin = age / 60;
 		xQueueOverwrite(queue, &u);
 	}
 	periodStart = millis();
-	nAht = nBmp = nRssi = 0;
-	sumT = sumRh = sumP = sumBt = sumRssi = 0;
+	nAht = nBmp = nRssi = nLdr = 0;
+	sumT = sumRh = sumP = sumBt = sumRssi = sumLdr = 0;
 }
 
 void tsStatus(char *buf, size_t size)
