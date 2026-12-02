@@ -195,7 +195,7 @@ included; if you forget it, erase and reflash with `pio run -t erase -t upload`.
 
 ## ThingSpeak
 
-Create a channel with seven fields and paste its Write API Key into the settings page.
+Create a channel with eight fields and paste its Write API Key into the settings page.
 Every period, the clock uploads the average of the readings it took (one every 10s):
 
 | Field | Value |
@@ -207,6 +207,11 @@ Every period, the clock uploads the average of the readings it took (one every 1
 | field5 | WiFi signal, dBm |
 | field6 | Minutes since NTP last answered (left out until it has): about 0 to 180 when NTP works, growing while it doesn't |
 | field7 | LDR divider voltage, mV: lower is brighter |
+| field8 | Uptime, hours: drops to 0 on every restart |
+
+The first upload after a restart also sets the channel status to the reset reason
+(`reset power-on`, `reset brownout`, `reset task-watchdog`, ...). Flashing over USB
+restarts through the watchdog, so it should show `reset watchdog`.
 
 Missing sensors leave their fields out. Fields 5 and 6 show how the clock's network is doing. Uploads run in the background over HTTP (so the
 write key travels in clear text, which only lets someone add data to the channel), and

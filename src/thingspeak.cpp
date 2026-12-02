@@ -1,6 +1,8 @@
 #include "thingspeak.h"
 #include <HTTPClient.h>
 #include <WiFi.h>
+#include <esp_system.h>
+#include <esp_timer.h>
 #include "climate.h"
 #include "clock.h"
 #include "config.h"
@@ -11,7 +13,7 @@
 struct Upload {
 	char key[sizeof(NetConfig::tsKey)];
 	bool aht, bmp, ntp;
-	float temp, rh, hpa, bmpTemp, rssi, ldrMv;
+	float temp, rh, hpa, bmpTemp, rssi, ldrMv, uptimeH;
 	uint32_t ntpMin;  // minutes since NTP last answered
 };
 
@@ -24,6 +26,24 @@ static uint32_t periodStart;
 static uint16_t nAht, nBmp, nRssi, nLdr;
 static float sumT, sumRh, sumP, sumBt, sumRssi, sumLdr;
 
+// Why the chip last started, as a URL-safe word for the channel's status.
+static const char *resetReason()
+{
+	switch (esp_reset_reason()) {
+	case ESP_RST_POWERON: return "power-on";
+	case ESP_RST_EXT: return "external";
+	case ESP_RST_SW: return "software";
+	case ESP_RST_PANIC: return "panic";
+	case ESP_RST_INT_WDT: return "interrupt-watchdog";
+	case ESP_RST_TASK_WDT: return "task-watchdog";
+	case ESP_RST_WDT: return "watchdog";
+	case ESP_RST_DEEPSLEEP: return "deep-sleep";
+	case ESP_RST_BROWNOUT: return "brownout";
+	case ESP_RST_SDIO: return "sdio";
+	default: return "unknown";
+	}
+}
+
 static void setStatus(const char *s)
 {
 	portENTER_CRITICAL(&mux);
@@ -34,6 +54,7 @@ static void setStatus(const char *s)
 static void uploadTask(void *)
 {
 	Upload u;
+	bool reasonSent = false;  // the reset reason goes with uploads until one is accepted
 	for (;;) {
 		if (xQueueReceive(queue, &u, portMAX_DELAY) != pdTRUE) continue;
 		String url = String(TS_URL) + "?api_key=" + u.key;
@@ -42,6 +63,8 @@ static void uploadTask(void *)
 		url += "&field5=" + String(u.rssi, 0);
 		if (u.ntp) url += "&field6=" + String(u.ntpMin);
 		url += "&field7=" + String(u.ldrMv, 0);
+		url += "&field8=" + String(u.uptimeH, 1);
+		if (!reasonSent) url += String("&status=reset+") + resetReason();
 
 		WiFiClient client;
 		HTTPClient http;
@@ -64,9 +87,10 @@ static void uploadTask(void *)
 			http.end();
 			// ThingSpeak answers 200 with the new entry number, or "0" if it refused
 			// the update (wrong key, or faster than the channel allows).
-			if (code == 200 && body.toInt() > 0)
+			if (code == 200 && body.toInt() > 0) {
 				snprintf(msg, sizeof(msg), "%s ok, entry %ld", when, body.toInt());
-			else if (code == 200)
+				reasonSent = true;
+			} else if (code == 200)
 				snprintf(msg, sizeof(msg), "%s refused (key or rate limit)", when);
 			else if (code > 0)
 				snprintf(msg, sizeof(msg), "%s HTTP %d", when, code);
@@ -81,6 +105,7 @@ static void uploadTask(void *)
 void tsBegin()
 {
 	queue = xQueueCreate(1, sizeof(Upload));
+	Serial.printf("reset: %s\n", resetReason());
 	xTaskCreate(uploadTask, "thingspeak", 8192, nullptr, 1, nullptr);
 	periodStart = millis();
 }
@@ -114,6 +139,7 @@ void tsAddReading()
 		if (nBmp) u.hpa = sumP / nBmp, u.bmpTemp = sumBt / nBmp;
 		u.rssi = sumRssi / nRssi;
 		u.ldrMv = sumLdr / nLdr;
+		u.uptimeH = esp_timer_get_time() / 3.6e9;  // 64-bit µs, no wrap like millis()
 		uint32_t age = clockNtpAge();
 		u.ntp = age != UINT32_MAX;
 		u.ntpMin = age / 60;
