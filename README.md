@@ -130,7 +130,14 @@ Setting the time by hand works without WiFi. Once NTP (or HTTP) gives the time, 
 
 ### Screens
 
-The time shows for 10s, every other screen for 2s.
+Every other screen shows for 2s, and the time for the rest of a cycle that divides the
+minute, so each screen comes at the same seconds every minute:
+
+| Screens after the time | Cycle | Time shows | Others start at |
+|---|---|---|---|
+| 1 | 12s | 10s | :10, :22, :34, :46, :58 |
+| 2 | 20s | 16s | :16, :36, :56 |
+| 3 | 20s | 14s | :14, :34, :54 |
 
 | dP | Cycle |
 |---|---|

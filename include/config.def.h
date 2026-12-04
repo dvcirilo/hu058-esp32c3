@@ -56,7 +56,7 @@ static const uint8_t SCREENS[6][3] = {
 };
 static const uint8_t NUM_SCREENS[6] = {0, 1, 2, 1, 2, 3};
 
-static const uint8_t TIME_S = 10;            // time screen in the cycle
+static const uint8_t TIME_S = 10;            // time screen in the cycle, at least (the cycle divides the minute)
 static const uint8_t SCREEN_S = 2;           // each other screen in the cycle
 static const uint16_t FLASH_MS = 500;        // menu field / ringing time: on and off half-period
 static const uint16_t FLASH_HOLD_MS = 500;   // edited field stays lit this long after a change

@@ -36,7 +36,6 @@ static const char *message;
 static bool swallow;  // ignore the buttons until both are released
 static bool ringing;
 static uint32_t ringStart;
-static uint8_t cyclePos;
 static float autoMa = 10;
 static bool haveClimate;
 static int16_t tempX10, rhX10;
@@ -226,6 +225,18 @@ static void drawView()  // label, value, date, time for each record
 	else drawTime(hour, minute, false, false, true, settings.hour12);
 }
 
+// The cycle runs on the clock's seconds, so each screen comes at the same seconds of
+// every minute: the length divides 60 and is even, so the time (first in the cycle)
+// always comes back on an even second, with the colon on. The shortest such length
+// that gives the time at least TIME_S.
+static uint8_t cycleLen(uint8_t n)
+{
+	static const uint8_t LENS[] = {2, 4, 6, 10, 12, 20, 30, 60};
+	for (uint8_t l : LENS)
+		if (l >= TIME_S + SCREEN_S * n) return l;
+	return 60;
+}
+
 static void drawNormal()
 {
 	if (ringing) {  // flash the time while the alarm sounds
@@ -233,8 +244,9 @@ static void drawNormal()
 		return;
 	}
 	uint8_t n = NUM_SCREENS[settings.displayMode];
-	uint8_t pos = cyclePos % (TIME_S + SCREEN_S * n);
-	uint8_t s = pos >= TIME_S ? SCREENS[settings.displayMode][(pos - TIME_S) / SCREEN_S] : 0xFF;
+	uint8_t len = cycleLen(n);
+	uint8_t pos = now.Second() % len, first = len - SCREEN_S * n;
+	uint8_t s = n && pos >= first ? SCREENS[settings.displayMode][(pos - first) / SCREEN_S] : 0xFF;
 	if (s == S_DATE) drawDate(now.Month(), now.Day(), false, false);
 	else if (s == S_TEMP && haveClimate) drawTemp();
 	else if (s == S_HUM && haveClimate) drawHum();
@@ -340,7 +352,6 @@ static void menuExit()
 {
 	settingsSave();
 	item = I_NONE;
-	cyclePos = 0;
 }
 
 static void menuNext()
@@ -588,13 +599,6 @@ void uiLoop(const RtcDateTime &t, bool valid, bool newSecond)
 	}
 	if (item != I_NONE && millis() - lastKey > MENU_TIMEOUT) menuExit();
 	if (viewPos && (int32_t)(millis() - viewNext) >= 0) viewNextScreen();
-	if (newSecond && item == I_NONE) {
-		// Come back to the time only on an even second, so the colon is on. The cycle
-		// length is even, so after one held second it stays in step.
-		uint8_t len = TIME_S + SCREEN_S * NUM_SCREENS[settings.displayMode];
-		uint8_t next = (cyclePos + 1) % len;
-		if (next != 0 || now.Second() % 2 == 0) cyclePos = next;
-	}
 	panelBrightness(settings.brightness ? FIXED_MA[settings.brightness] : autoMa);
 
 	if (millis() - lastDraw < DRAW_MS) return;
